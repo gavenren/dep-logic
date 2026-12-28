@@ -16,6 +16,7 @@ from dep_logic.markers.empty import EmptyMarker
 from dep_logic.specifiers import BaseSpecifier
 from dep_logic.specifiers.base import VersionSpecifier
 from dep_logic.specifiers.generic import GenericSpecifier
+from dep_logic.specifiers.special import EmptySpecifier
 from dep_logic.utils import OrderedSet, get_reflect_op, normalize_name
 
 if t.TYPE_CHECKING:
@@ -512,7 +513,7 @@ def _merge_python_version_single_markers(
         merged = normalized_specifier & full_version_marker.specifier
     else:
         merged = normalized_specifier | full_version_marker.specifier
-    if merged == normalized_specifier:
+    if merged == normalized_specifier and not (merged.is_empty() or merged.is_any()):
         # prefer original marker to avoid unnecessary changes
         return version_marker
 
@@ -540,14 +541,19 @@ def _normalize_python_version_specifier(marker: MarkerExpression) -> BaseSpecifi
             return parse_version_specifier(f">={ver.major}.{minor}")
         minor = ver.minor + 1 if includes_xy else ver.minor
         return parse_version_specifier(f"<{ver.major}.{minor}")
-    splitted = [p.strip() for p in value.split(".")]
-    if op in ("==", "!=") and len(splitted) > 2 and set(splitted[2:]) == {"0"}:
-        # python_version == '3.8.0' is true for all of 3.8, not only for 3.8.0
-        splitted = splitted[:2]
-    if len(splitted) > 2 or "*" in splitted:
+    if op not in ("==", "!=", "~="):
         return marker.specifier
-    if op in ("==", "!="):
-        splitted.append("*")
-
-    spec = parse_version_specifier(f"{op}{'.'.join(splitted)}")
-    return spec
+    try:
+        pkg_spec = Specifier(f"{'==' if op == '!=' else op}{value}")
+    except InvalidSpecifier:
+        return marker.specifier
+    ver = Version(pkg_spec.version.removesuffix(".*"))
+    if len(ver.release) < 3 and (op == "~=" or pkg_spec.version.endswith(".*")):
+        return marker.specifier
+    # python_version is only X.Y, so == '3.8.0' is true for all of 3.8,
+    # == '3' only for 3.0, and == '3.8.1' never
+    if pkg_spec.contains(f"{ver.major}.{ver.minor}"):
+        spec = parse_version_specifier(f"=={ver.major}.{ver.minor}.*")
+    else:
+        spec = EmptySpecifier()
+    return ~spec if op == "!=" else spec

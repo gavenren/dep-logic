@@ -778,6 +778,14 @@ def test_intersection_avoids_combinatorial_explosion() -> None:
         ('> "3.8rc1"', '< "3.12.1"', None, ""),
         ('== "3.8.0"', '> "3.8.5"', None, '>= "3.8.0"'),
         ('!= "3.8.0"', '> "3.8.5"', '>= "3.9.0"', None),
+        # only 3.0
+        ('== "3"', '> "3.0.1"', None, '>= "3.0.0"'),
+        ('== "3"', '> "3.8.5"', EMPTY, None),
+        ('!= "3"', '== "3.8.5"', '== "3.8.5"', '!= "3"'),
+        # python_version has no patch release, so these are never or always true
+        ('== "3.8.1"', '>= "3.8.1"', EMPTY, '>= "3.8.1"'),
+        ('!= "3.8.1"', '== "3.8.1"', '== "3.8.1"', ""),
+        ('~= "3.8.1"', '>= "3.8.5"', EMPTY, '>= "3.8.5"'),
     ],
 )
 def test_merging_python_version_and_python_full_version(
